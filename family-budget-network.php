@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Family Budget Network PRO
  * Description: Керування бюджетом, комунальними платежами, інтернетом та мобільним
- * Version: 4.3.1
+ * Version: 4.3.2
  * Author: UAServer
  * Author URI: https://uaserver.pp.ua
  * License: GPL v2 or later
  * Update URI: https://github.com/portallcomua/familybudget
  */
 
-define( 'FBM_VERSION', '4.3.1' );
+define( 'FBM_VERSION', '4.3.2' );
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
