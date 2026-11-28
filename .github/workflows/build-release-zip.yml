@@ -1,6 +1,10 @@
-name: Build WordPress release ZIP
+name: Validate and build WordPress release ZIP
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   release:
     types: [published]
 
@@ -8,13 +12,14 @@ permissions:
   contents: write
 
 jobs:
-  package:
+  validate:
+    name: PHP syntax and plugin structure
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout release source
+      - name: Checkout source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || github.ref }}
 
       - name: Set up PHP for syntax checks
         uses: shivammathur/setup-php@v2
@@ -28,9 +33,26 @@ jobs:
           set -euo pipefail
           find . -type f -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
           test -f family-budget-network.php
+
+      - name: Require release tag and plugin version to match
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          set -euo pipefail
           EXPECTED_VERSION="${GITHUB_REF_NAME#v}"
           grep -Fqx " * Version: ${EXPECTED_VERSION}" family-budget-network.php
           grep -Fq "define( 'FBM_VERSION', '${EXPECTED_VERSION}' );" family-budget-network.php
+
+  package:
+    name: Build installable release ZIP
+    if: github.event_name == 'release'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
 
       - name: Build installable plugin archive
         shell: bash
