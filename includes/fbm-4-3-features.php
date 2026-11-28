@@ -114,14 +114,7 @@ function fbm43_share_markup() {
     return $html;
 }
 add_shortcode('fbm_share', function () {
-    $title = get_option('fbm43_share_title', 'Family Budget');
-    $body = get_option('fbm43_share_text', 'Сімейний бюджет разом.');
-    $url = get_option('fbm43_share_url', home_url('/'));
-    $image = get_option('fbm43_share_image', '');
-    $out = '<div class="fbm43-share">';
-    if ($image) $out .= '<img src="' . esc_url($image) . '" alt="" style="max-width:100%;height:auto;">';
-    $out .= '<h2>' . esc_html($title) . '</h2><p>' . nl2br(esc_html($body)) . '</p>' . fbm43_share_markup() . '</div>';
-    return $out;
+    return fbm43_share_markup();
 });
 
 /* Integrated day/night meter card. The legacy payment form's hidden fields are kept in sync. */
@@ -278,11 +271,11 @@ function fbm43_voice_markup() {
         listen.addEventListener('click',function(){
             var rec=new Recognition();rec.lang=(document.documentElement.lang||'uk').toLowerCase().indexOf('en')===0?'en-US':'uk-UA';status.textContent='Слухаю…';
             rec.onresult=function(event){
-                var phrase=event.results[0][0].transcript,match=phrase.match(/[0-9]+(?:[.,][0-9]+)?/),category=(phrase.match(/категорія\s+([^,.;]+)/i)||[])[1]||'Інше (витрата)',description=(phrase.match(/опис\s+(.+)/i)||[])[1]||phrase;
-                document.getElementById('fbm43-type').value=/дохід|зарплата|income|salary/i.test(phrase)?'income':'expense';
+                var phrase=event.results[0][0].transcript,match=phrase.match(/[0-9]+(?:[.,][0-9]+)?/),isIncome=/дохід|зарплата|income|salary/i.test(phrase),categoryMatch=phrase.match(/(?:категорія|category)\s+([^,.;]+)/i),descriptionMatch=phrase.match(/(?:опис|description)\s+(.+)/i);
+                document.getElementById('fbm43-type').value=isIncome?'income':'expense';
                 document.getElementById('fbm43-amount').value=match?match[0].replace(',','.'): '';
-                document.getElementById('fbm43-category').value=category.trim();
-                document.getElementById('fbm43-description').value=description;
+                document.getElementById('fbm43-category').value=categoryMatch?categoryMatch[1].trim():(isIncome?'Інше (дохід)':'Інше (витрата)');
+                document.getElementById('fbm43-description').value=descriptionMatch?descriptionMatch[1].trim():phrase;
                 fields.hidden=false;status.textContent='Перевірте розпізнані дані та підтвердіть.';
             };
             rec.onerror=function(){status.textContent='Не вдалося розпізнати мовлення. Спробуйте ще раз.';};rec.start();
