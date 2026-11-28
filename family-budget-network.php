@@ -281,7 +281,7 @@ function fbm_accept_family_invite() {
 
     global $wpdb;
     $token = sanitize_text_field( wp_unslash( $_GET['fbm_accept_family'] ) );
-    if ( ! preg_match( '/^[a-f0-9]{32,64}$/i', $token ) ) {
+    if ( ! preg_match( '/^[a-z0-9]{32,64}$/i', $token ) ) {
         return;
     }
 
