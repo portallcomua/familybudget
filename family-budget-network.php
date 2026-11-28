@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Family Budget Network PRO
  * Description: Керування бюджетом, комунальними платежами, інтернетом та мобільним
- * Version: 4.3.0
+ * Version: 4.3.1
  * Author: UAServer
  * Author URI: https://uaserver.pp.ua
  * License: GPL v2 or later
  * Update URI: https://github.com/portallcomua/familybudget
  */
 
-define( 'FBM_VERSION', '4.3.0' );
+define( 'FBM_VERSION', '4.3.1' );
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -275,16 +275,61 @@ function fbm_user_is_family_owner( $user_id = 0 ) {
 
 add_action( 'init', 'fbm_accept_family_invite' );
 function fbm_accept_family_invite() {
-    if ( empty( $_GET['fbm_accept_family'] ) || ! is_user_logged_in() ) return;
+    if ( empty( $_GET['fbm_accept_family'] ) || ! is_user_logged_in() ) {
+        return;
+    }
+
     global $wpdb;
     $token = sanitize_text_field( wp_unslash( $_GET['fbm_accept_family'] ) );
-    $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}fbm_family_members WHERE invite_token = %s AND status = 'pending'", $token ) );
-    if ( $row ) {
-        $wpdb->update( $wpdb->prefix . 'fbm_family_members', array(
+    if ( ! preg_match( '/^[a-f0-9]{32,64}$/i', $token ) ) {
+        return;
+    }
+
+    $table = $wpdb->prefix . 'fbm_family_members';
+    $row = $wpdb->get_row( $wpdb->prepare(
+        "SELECT * FROM $table WHERE invite_token = %s AND status = 'pending' LIMIT 1",
+        $token
+    ) );
+
+    if ( ! $row ) {
+        return;
+    }
+
+    $current_user = wp_get_current_user();
+    $invited_email = strtolower( trim( (string) $row->email ) );
+    $account_email = strtolower( trim( (string) $current_user->user_email ) );
+
+    // A bearer invite link must not allow a different account to join the family.
+    if ( ! $invited_email || ! $account_email || ! is_email( $invited_email ) || ! hash_equals( $invited_email, $account_email ) ) {
+        wp_safe_redirect( add_query_arg( 'family_invite_error', 'email_mismatch', home_url( '/my-settings/' ) ) );
+        exit;
+    }
+
+    // Prevent one account from being attached to multiple family memberships.
+    $existing = $wpdb->get_var( $wpdb->prepare(
+        "SELECT id FROM $table WHERE user_id = %d AND status = 'accepted' AND id <> %d LIMIT 1",
+        get_current_user_id(),
+        (int) $row->id
+    ) );
+    if ( $existing ) {
+        wp_safe_redirect( add_query_arg( 'family_invite_error', 'already_joined', home_url( '/my-settings/' ) ) );
+        exit;
+    }
+
+    $updated = $wpdb->update(
+        $table,
+        array(
             'user_id' => get_current_user_id(),
             'status' => 'accepted',
             'accepted_at' => current_time( 'mysql' ),
-        ), array( 'id' => $row->id ) );
+            'invite_token' => '',
+        ),
+        array( 'id' => (int) $row->id, 'status' => 'pending' ),
+        array( '%d', '%s', '%s', '%s' ),
+        array( '%d', '%s' )
+    );
+
+    if ( false !== $updated && 1 === (int) $updated ) {
         wp_safe_redirect( add_query_arg( 'family_accepted', '1', home_url( '/my-settings/' ) ) );
         exit;
     }
@@ -3135,7 +3180,9 @@ function fbm_github_download_url( $release ) {
             }
         }
     }
-    return $release['zipball_url'] ?? '';
+    // Never fall back to GitHub's source ZIP: its generated folder name can
+    // differ from the installed plugin directory and create a duplicate plugin.
+    return '';
 }
 
 add_filter( 'pre_set_site_transient_update_plugins', 'fbm_check_for_github_update' );
@@ -3201,6 +3248,13 @@ add_action( 'upgrader_process_complete', 'fbm_clear_github_update_cache', 10, 2 
 function fbm_clear_github_update_cache( $upgrader, $options ) {
     delete_transient( 'fbm_github_latest_release' );
 }
+
+// Visiting Dashboard -> Updates forces a fresh GitHub release lookup instead
+// of waiting for the 30-minute release metadata cache.
+add_action( 'load-update-core.php', function () {
+    delete_transient( 'fbm_github_latest_release' );
+    delete_site_transient( 'update_plugins' );
+} );
 
 
 // ============================================
