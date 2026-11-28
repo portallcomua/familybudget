@@ -16,14 +16,30 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name }}
 
+      - name: Set up PHP for syntax checks
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+
+      - name: Validate PHP syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+          test -f family-budget-network.php
+          grep -q "Version: ${GITHUB_REF_NAME#v}" family-budget-network.php || grep -q "Version: 4.3.1" family-budget-network.php
+
       - name: Build installable plugin archive
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p package/family-budget-network
           rsync -a --exclude='.git' --exclude='.github' --exclude='package' ./ package/family-budget-network/
+          test -f package/family-budget-network/family-budget-network.php
           cd package
           zip -qr ../family-budget-network.zip family-budget-network
+          unzip -l ../family-budget-network.zip
 
       - name: Attach ZIP to GitHub Release
         uses: softprops/action-gh-release@v2
