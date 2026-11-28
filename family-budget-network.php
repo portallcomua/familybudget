@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Family Budget Network PRO
  * Description: Керування бюджетом, комунальними платежами, інтернетом та мобільним
- * Version: 4.2.5
+ * Version: 4.3.0
  * Author: UAServer
  * Author URI: https://uaserver.pp.ua
  * License: GPL v2 or later
  * Update URI: https://github.com/portallcomua/familybudget
  */
 
-define( 'FBM_VERSION', '4.2.5' );
+define( 'FBM_VERSION', '4.3.0' );
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -2101,6 +2101,7 @@ function fbm_ajax_manual_add() {
         $wpdb->prefix . 'fbm_transactions',
         array(
             'user_id' => $user_id,
+            'actor_user_id' => get_current_user_id(),
             'type' => $type,
             'amount' => $amount,
             'category' => $category,
@@ -3789,3 +3790,6 @@ function fbm_canning_public_page() {
 // ============================================================
 // КІНЕЦЬ БЛОКУ «КОНСЕРВАЦІЯ»
 // ============================================================
+
+// 4.3.0 feature pack
+require_once FBM_PLUGIN_DIR . 'includes/fbm-4-3-features.php';
