@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p package/family-budget-network
-          rsync -a --exclude='.git' --exclude='.github' ./ package/family-budget-network/
+          rsync -a --exclude='.git' --exclude='.github' --exclude='package' ./ package/family-budget-network/
           cd package
           zip -qr ../family-budget-network.zip family-budget-network
 
