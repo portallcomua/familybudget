@@ -2137,7 +2137,7 @@ function fbm_ajax_manual_add() {
                 <td style="color:' . ( $t->type == 'income' ? '#4caf50' : '#f44336' ) . ';font-weight:bold;">
                     ' . ( $t->type == 'income' ? '+' : '-' ) . ' ' . number_format( $t->amount, 2 ) . ' грн
                 </td>
-                <td>' . esc_html( $t->category ) . '</td>
+                <td>' . esc_html( $t->category ) . '<br><small>Автор: ' . esc_html( get_the_author_meta( 'display_name', ! empty( $t->actor_user_id ) ? $t->actor_user_id : $t->user_id ) ) . '</small></td>
                 <td>' . ( $t->status == 'completed' ? '✅ Сплачено' : '⏳ Очікує' ) . '</td>
             </tr>';
         }
