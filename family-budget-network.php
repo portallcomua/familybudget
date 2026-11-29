@@ -2084,38 +2084,7 @@ function fbm_frontend() {
             filterCategories();
         })();
 
-        // --- 7. PWA ---
-        var deferredPrompt;
-        var installBtn = document.getElementById('fbm_install_app');
-        var hint = document.getElementById('fbm_install_hint');
-        if (installBtn) {
-            installBtn.style.display = 'inline-block';
-        }
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('<?php echo esc_js( home_url( '/?fbm_sw=1' ) ); ?>').catch(function(err){
-                console.warn('FBM service worker registration failed', err);
-            });
-        }
-        window.addEventListener('beforeinstallprompt', function(e) {
-            e.preventDefault();
-            deferredPrompt = e;
-            if (hint) { hint.textContent = 'Натисніть кнопку, щоб встановити кабінет як додаток.'; }
-        });
-        installBtn?.addEventListener('click', function() {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                deferredPrompt.userChoice.finally(function() {
-                    deferredPrompt = null;
-                });
-                return;
-            }
-            var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-            if (hint) {
-                hint.innerHTML = isIOS
-                    ? 'На iPhone/iPad: натисніть <strong>Поділитися</strong> → <strong>На екран “Додому”</strong>.'
-                    : 'Якщо вікно встановлення не з\'явилось: відкрийте меню браузера ⋮ → <strong>Додати на головний екран</strong> або <strong>Встановити додаток</strong>.';
-            }
-        });
+        // PWA installation is handled by the [fbm_install_button] shortcode only.
     });
     </script>
     <?php
