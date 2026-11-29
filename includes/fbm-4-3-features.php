@@ -2,8 +2,8 @@
 if (!defined('ABSPATH')) exit;
 
 /**
- * Family Budget 4.3.2 – integrated electricity, sharing and voice UI.
- * All front-end additions are injected into the existing dashboard, not appended to wp_footer.
+ * Family Budget 4.3.3 – day/night electricity and sharing.
+ * Electricity and sharing are integrated into the existing dashboard.
  */
 
 function fbm43_schema() {
@@ -33,6 +33,8 @@ function fbm43_schema() {
         night_total decimal(12,2) NOT NULL DEFAULT 0,
         total decimal(12,2) NOT NULL DEFAULT 0,
         created_at datetime NOT NULL,
+        paid_transaction_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        paid_at datetime DEFAULT NULL,
         PRIMARY KEY  (id),
         KEY user_id (user_id)
     ) {$charset};");
@@ -60,7 +62,6 @@ function fbm43_admin_page() {
     if (isset($_POST['fbm43_save_settings']) && check_admin_referer('fbm43_admin_settings')) {
         update_option('fbm43_show_electricity', isset($_POST['show_electricity']) ? 1 : 0);
         update_option('fbm43_show_share', isset($_POST['show_share']) ? 1 : 0);
-        update_option('fbm43_show_voice', isset($_POST['show_voice']) ? 1 : 0);
         update_option('fbm43_default_day_tariff', max(0, (float) str_replace(',', '.', sanitize_text_field(wp_unslash($_POST['day_tariff'] ?? '')))));
         update_option('fbm43_default_night_tariff', max(0, (float) str_replace(',', '.', sanitize_text_field(wp_unslash($_POST['night_tariff'] ?? '')))));
         update_option('fbm43_share_title', sanitize_text_field(wp_unslash($_POST['share_title'] ?? '')));
@@ -78,7 +79,6 @@ function fbm43_admin_page() {
             <table class="form-table">
                 <tr><th>Електроенергія</th><td><label><input type="checkbox" name="show_electricity" value="1" <?php checked((int)get_option('fbm43_show_electricity', 1), 1); ?>> Показувати блок із двома тарифами (день / ніч)</label></td></tr>
                 <tr><th>Поділитися</th><td><label><input type="checkbox" name="show_share" value="1" <?php checked((int)get_option('fbm43_show_share', 1), 1); ?>> Показувати Facebook, Viber і Telegram</label></td></tr>
-                <tr><th>Голосове додавання</th><td><label><input type="checkbox" name="show_voice" value="1" <?php checked((int)get_option('fbm43_show_voice', 1), 1); ?>> Показувати кнопку в картці додавання транзакції</label></td></tr>
                 <tr><th>Стандартний тариф день</th><td><input type="number" min="0" step="0.0001" name="day_tariff" value="<?php echo esc_attr(get_option('fbm43_default_day_tariff', '')); ?>"></td></tr>
                 <tr><th>Стандартний тариф ніч</th><td><input type="number" min="0" step="0.0001" name="night_tariff" value="<?php echo esc_attr(get_option('fbm43_default_night_tariff', '')); ?>"></td></tr>
             </table>
@@ -162,7 +162,8 @@ add_shortcode('fbm_electricity_day_night', function () {
         <div class="fbm43-total">Разом за електроенергію: <strong id="fbm43-total">0.00 грн</strong></div>
         <div class="fbm43-actions">
             <button type="button" class="btn btn-primary" id="fbm43-save-meter">💾 Зберегти показники</button>
-            <span id="fbm43-meter-status" aria-live="polite"></span>
+            <button type="button" class="btn btn-primary" id="fbm43-mark-paid" <?php echo ($last && empty($last->paid_transaction_id)) ? '' : 'hidden'; ?>>✅ Сплачено</button>
+            <span id="fbm43-meter-status" aria-live="polite"><?php echo ($last && !empty($last->paid_transaction_id)) ? 'Оплачено ' . esc_html($last->paid_at) : ''; ?></span>
         </div>
         <input type="hidden" name="pay_elec_meter" id="fbm43-payment-meter" value="">
         <input type="hidden" name="pay_elec_amount" id="fbm43-payment-amount" value="">
@@ -205,9 +206,26 @@ add_shortcode('fbm_electricity_day_night', function () {
             status.textContent=' Зберігаю…';
             fetch('<?php echo esc_url(admin_url('admin-ajax.php')); ?>',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data.toString(),credentials:'same-origin'})
             .then(function(r){return r.json();}).then(function(r){
-                if(r.success){status.textContent=' Показники збережено. Попередні значення оновляться після перезавантаження.';}
-                else status.textContent=' '+(r.data||'Не вдалося зберегти.');
+                if(r.success){
+                    window.fbm43ReadingId=r.data.reading_id;
+                    $('fbm43-mark-paid').hidden=false;
+                    status.textContent=' Показники збережено. Тепер можна позначити оплату.';
+                } else status.textContent=' '+(r.data||'Не вдалося зберегти.');
             }).catch(function(){status.textContent=' Помилка з’єднання.';});
+        });
+
+        $('fbm43-mark-paid').addEventListener('click',function(){
+            var readingId=window.fbm43ReadingId||<?php echo ($last && empty($last->paid_transaction_id)) ? (int)$last->id : 0; ?>;
+            if(!readingId){$('fbm43-meter-status').textContent='Спочатку збережіть поточні показники.';return;}
+            var button=this, status=$('fbm43-meter-status');
+            if(!window.confirm('Додати суму за електроенергію до загальних витрат як сплачений платіж?'))return;
+            button.disabled=true; status.textContent='Фіксую оплату…';
+            var data=new URLSearchParams({action:'fbm43_mark_electricity_paid',nonce:'<?php echo esc_js(wp_create_nonce('fbm43_paid')); ?>',reading_id:readingId});
+            fetch('<?php echo esc_url(admin_url('admin-ajax.php')); ?>',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data.toString(),credentials:'same-origin'})
+            .then(function(r){return r.json();}).then(function(r){
+                if(r.success){button.hidden=true;status.textContent='Оплату додано до загальних витрат. Дата: '+r.data.date;}
+                else{button.disabled=false;status.textContent=r.data||'Не вдалося позначити оплату.';}
+            }).catch(function(){button.disabled=false;status.textContent='Помилка з’єднання.';});
         });
         calculate();
     })();
@@ -242,96 +260,62 @@ function fbm43_save_meter() {
         'created_at' => current_time('mysql')
     ));
     if (!$ok) wp_send_json_error('Не вдалося записати показники в базу даних.');
-    wp_send_json_success(array('day' => $day, 'night' => $night, 'total' => $day + $night));
+    wp_send_json_success(array('reading_id' => (int)$wpdb->insert_id, 'day' => $day, 'night' => $night, 'total' => $day + $night));
 }
 add_action('wp_ajax_fbm43_save_meter', 'fbm43_save_meter');
 
-/* Voice control is placed inside the existing manual transaction card. */
-function fbm43_voice_markup() {
-    if (!is_user_logged_in() || !(int)get_option('fbm43_show_voice', 1)) return '';
-    ob_start(); ?>
-    <div class="fbm43-voice" id="fbm43-voice">
-        <button type="button" id="fbm43-listen" class="btn btn-secondary">🎙️ Додати голосом</button>
-        <span id="fbm43-status" aria-live="polite">Скажіть, наприклад: «витрата 350 категорія продукти».</span>
-        <div id="fbm43-fields" hidden>
-            <select id="fbm43-type"><option value="expense">Витрата</option><option value="income">Дохід</option></select>
-            <input id="fbm43-amount" type="number" min="0.01" step="0.01" placeholder="Сума">
-            <input id="fbm43-category" type="text" placeholder="Категорія">
-            <input id="fbm43-description" type="text" placeholder="Опис">
-            <button type="button" id="fbm43-confirm" class="btn btn-primary">Підтвердити додавання</button>
-        </div>
-    </div>
-    <style>.fbm43-voice{margin:0 0 14px;padding:12px;border:1px solid #d7e5f2;border-radius:9px;background:#f5f9fd}.fbm43-voice #fbm43-status{font-size:12px;color:#596579}.fbm43-voice #fbm43-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.fbm43-voice #fbm43-fields[hidden]{display:none}@media(max-width:600px){.fbm43-voice #fbm43-fields{grid-template-columns:1fr}}</style>
-    <script>
-    (function(){
-        var root=document.getElementById('fbm43-voice');if(!root)return;
-        var listen=document.getElementById('fbm43-listen'),status=document.getElementById('fbm43-status'),fields=document.getElementById('fbm43-fields');
-        var Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-        if(!Recognition){listen.disabled=true;status.textContent='Голосове введення не підтримується цим браузером.';return;}
-        listen.addEventListener('click',function(){
-            var rec=new Recognition();rec.lang=(document.documentElement.lang||'uk').toLowerCase().indexOf('en')===0?'en-US':'uk-UA';status.textContent='Слухаю…';
-            rec.onresult=function(event){
-                var phrase=event.results[0][0].transcript,match=phrase.match(/[0-9]+(?:[.,][0-9]+)?/),isIncome=/дохід|зарплата|income|salary/i.test(phrase),categoryMatch=phrase.match(/(?:категорія|category)\s+([^,.;]+)/i),descriptionMatch=phrase.match(/(?:опис|description)\s+(.+)/i);
-                document.getElementById('fbm43-type').value=isIncome?'income':'expense';
-                document.getElementById('fbm43-amount').value=match?match[0].replace(',','.'): '';
-                document.getElementById('fbm43-category').value=categoryMatch?categoryMatch[1].trim():(isIncome?'Інше (дохід)':'Інше (витрата)');
-                document.getElementById('fbm43-description').value=descriptionMatch?descriptionMatch[1].trim():phrase;
-                fields.hidden=false;status.textContent='Перевірте розпізнані дані та підтвердіть.';
-            };
-            rec.onerror=function(){status.textContent='Не вдалося розпізнати мовлення. Спробуйте ще раз.';};rec.start();
-        });
-        document.getElementById('fbm43-confirm').addEventListener('click',function(){
-            var data=new URLSearchParams({action:'fbm43_voice_save',nonce:'<?php echo esc_js(wp_create_nonce('fbm43_voice')); ?>',type:document.getElementById('fbm43-type').value,amount:document.getElementById('fbm43-amount').value,category:document.getElementById('fbm43-category').value,description:document.getElementById('fbm43-description').value});
-            fetch('<?php echo esc_url(admin_url('admin-ajax.php')); ?>',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data.toString(),credentials:'same-origin'}).then(function(r){return r.json();}).then(function(r){status.textContent=r.success?'Операцію додано. Оновіть сторінку для оновлення балансу.':(r.data||'Помилка збереження.');}).catch(function(){status.textContent='Помилка з’єднання.';});
-        });
-    })();
-    </script>
-    <?php
-    return ob_get_clean();
-}
-
-function fbm43_voice_save() {
-    if (!is_user_logged_in() || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'] ?? '')), 'fbm43_voice')) {
-        wp_send_json_error('Помилка безпеки', 403);
-    }
-    global $wpdb;
-    $type = sanitize_key(wp_unslash($_POST['type'] ?? ''));
-    $amount = (float) str_replace(',', '.', sanitize_text_field(wp_unslash($_POST['amount'] ?? '0')));
-    $category = sanitize_text_field(wp_unslash($_POST['category'] ?? ''));
-    $description = sanitize_textarea_field(wp_unslash($_POST['description'] ?? ''));
-    if (!in_array($type, array('income','expense'), true) || $amount <= 0 || $category === '') {
-        wp_send_json_error('Перевірте тип, суму та категорію.');
-    }
-    $real_user = get_current_user_id();
-    $owner = fbm43_owner($real_user);
-    $categories = $wpdb->prefix . 'fbm_categories';
-    if (!$wpdb->get_var($wpdb->prepare("SELECT id FROM {$categories} WHERE user_id=%d AND name=%s AND type=%s", $owner, $category, $type))) {
-        $wpdb->insert($categories, array('user_id'=>$owner,'name'=>$category,'type'=>$type,'is_default'=>0));
-    }
-    $ok = $wpdb->insert($wpdb->prefix . 'fbm_transactions', array(
-        'user_id'=>$owner, 'actor_user_id'=>$real_user, 'type'=>$type, 'amount'=>$amount,
-        'category'=>$category, 'description'=>$description, 'status'=>'completed',
-        'created_at'=>current_time('mysql')
-    ));
-    if (!$ok) wp_send_json_error('Не вдалося зберегти операцію.');
-    wp_send_json_success();
-}
-add_action('wp_ajax_fbm43_voice_save', 'fbm43_voice_save');
-
-/* Inject into the actual dashboard: replace legacy single-rate electricity card and put voice UI beside manual entry. */
+/* Replace the legacy single-rate electricity card inside the dashboard. */
 add_filter('do_shortcode_tag', function($output, $tag) {
     if ($tag !== 'fbm_dashboard' || !is_user_logged_in()) return $output;
-
     if (!(int)get_option('fbm43_show_electricity', 1)) {
-        $output = preg_replace('~<div class="fbm-card">\s*<h3>⚡\s*Електроенергія</h3>.*?(?=<!--\s*ВОДОПОСТАЧАННЯ\s*-->)~s', '', $output, 1);
+        $output = preg_replace('~<div class="fbm-card">\\s*<h3>⚡\\s*Електроенергія</h3>.*?(?=<!--\\s*ВОДОПОСТАЧАННЯ\\s*-->)~s', '', $output, 1);
     } else {
-        $meter = do_shortcode('[fbm_electricity_day_night]');
-        $output = preg_replace('~<div class="fbm-card">\s*<h3>⚡\s*Електроенергія</h3>.*?(?=<!--\s*ВОДОПОСТАЧАННЯ\s*-->)~s', $meter . "\n", $output, 1);
-    }
-
-    if ((int)get_option('fbm43_show_voice', 1)) {
-        $voice = fbm43_voice_markup();
-        $output = preg_replace('~(<h3>➕\s*Додати транзакцію вручну</h3>)~u', '$1' . $voice, $output, 1);
+        $output = preg_replace('~<div class="fbm-card">\\s*<h3>⚡\\s*Електроенергія</h3>.*?(?=<!--\\s*ВОДОПОСТАЧАННЯ\\s*-->)~s', do_shortcode('[fbm_electricity_day_night]') . "\\n", $output, 1);
     }
     return $output;
 }, 20, 2);
+
+function fbm43_mark_electricity_paid() {
+    if (!is_user_logged_in() || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'] ?? '')), 'fbm43_paid')) {
+        wp_send_json_error('Помилка безпеки', 403);
+    }
+    global $wpdb;
+    $reading_id = absint($_POST['reading_id'] ?? 0);
+    $real_user = get_current_user_id();
+    $owner = fbm43_owner($real_user);
+    $table = $wpdb->prefix . 'fbm_electricity_readings';
+    $reading = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d AND user_id=%d", $reading_id, $owner));
+    if (!$reading) wp_send_json_error('Запис показників не знайдено.');
+    if (!empty($reading->paid_transaction_id)) wp_send_json_error('Цей рахунок уже позначено як сплачений.');
+    $amount = round((float)$reading->total, 2);
+    if ($amount <= 0) wp_send_json_error('Сума оплати має бути більшою за нуль.');
+    $date = current_time('mysql');
+    $description = sprintf(
+        'Електроенергія за %s. День: %s кВт·год × %s грн; ніч: %s кВт·год × %s грн.',
+        $reading->period_label,
+        number_format((float)$reading->day_current - (float)$reading->day_previous, 3, '.', ''),
+        number_format((float)$reading->day_tariff, 4, '.', ''),
+        number_format((float)$reading->night_current - (float)$reading->night_previous, 3, '.', ''),
+        number_format((float)$reading->night_tariff, 4, '.', '')
+    );
+    $ok = $wpdb->insert($wpdb->prefix . 'fbm_transactions', array(
+        'user_id' => $owner,
+        'actor_user_id' => $real_user,
+        'type' => 'expense',
+        'amount' => $amount,
+        'category' => 'Електроенергія',
+        'description' => $description,
+        'payment_method' => 'manual',
+        'status' => 'completed',
+        'created_at' => $date
+    ));
+    if (!$ok) wp_send_json_error('Не вдалося додати витрату до бюджету.');
+    $transaction_id = (int)$wpdb->insert_id;
+    $updated = $wpdb->update($table, array('paid_transaction_id' => $transaction_id, 'paid_at' => $date), array('id' => $reading_id, 'user_id' => $owner, 'paid_transaction_id' => 0));
+    if (false === $updated) {
+        $wpdb->delete($wpdb->prefix . 'fbm_transactions', array('id' => $transaction_id));
+        wp_send_json_error('Не вдалося зафіксувати статус оплати.');
+    }
+    wp_send_json_success(array('date' => mysql2date('d.m.Y', $date), 'transaction_id' => $transaction_id));
+}
+add_action('wp_ajax_fbm43_mark_electricity_paid', 'fbm43_mark_electricity_paid');
