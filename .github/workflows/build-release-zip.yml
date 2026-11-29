@@ -68,11 +68,6 @@ jobs:
           VERSION="$(sed -n 's/^ *Version: *//p' family-budget-network.php | head -n1)"
           test -n "$VERSION"
           grep -Fqx "define( 'FBM_VERSION', '$VERSION' );" family-budget-network.php
-          TAG="v$VERSION"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; nothing to publish."
-            exit 0
-          fi
           mkdir -p package/family-budget-network
           rsync -a --exclude='.git' --exclude='.github' --exclude='package' ./ package/family-budget-network/
           test -f package/family-budget-network/family-budget-network.php
