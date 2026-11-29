@@ -43,6 +43,35 @@ jobs:
           grep -Fqx " * Version: ${EXPECTED_VERSION}" family-budget-network.php
           grep -Fq "define( 'FBM_VERSION', '${EXPECTED_VERSION}' );" family-budget-network.php
 
+  publish_version_bump:
+    name: Publish versioned release from main
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Build and publish release when version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^ *Version: *//p' family-budget-network.php | head -n1)"
+          test -n "$VERSION"
+          grep -Fqx "define( 'FBM_VERSION', '$VERSION' );" family-budget-network.php
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to publish."
+            exit 0
+          fi
+          mkdir -p package/family-budget-network
+          rsync -a --exclude='.git' --exclude='.github' --exclude='package' ./ package/family-budget-network/
+          test -f package/family-budget-network/family-budget-network.php
+          cd package
+          zip -qr ../family-budget-network.zip family-budget-network
+          cd ..
+          gh release create "$TAG" family-budget-network.zip --title "Family Budget Network PRO $TAG" --notes "Оновлення Family Budget Network PRO $VERSION."
   package:
     name: Build installable release ZIP
     if: github.event_name == 'release'
