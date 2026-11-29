@@ -885,8 +885,15 @@ function fbm_frontend_settings() {
         $services = array( 'Електроенергія', 'Водопостачання', 'Газ', 'Інтернет' );
         foreach ( $services as $s ) {
             $account = sanitize_text_field( $_POST['account_' . $s] );
-            $tariff = floatval( str_replace( ',', '.', $_POST['tariff_' . $s] ) );
+            $tariff = floatval( str_replace( ',', '.', $_POST['tariff_' . $s] ?? '0' ) );
             $provider = $s === 'Інтернет' ? sanitize_text_field( $_POST['provider_' . $s] ) : '';
+            if ( $s === 'Електроенергія' ) {
+                $day_tariff = max( 0, (float) str_replace( ',', '.', sanitize_text_field( wp_unslash( $_POST['electricity_day_tariff'] ?? '0' ) ) ) );
+                $night_tariff = max( 0, (float) str_replace( ',', '.', sanitize_text_field( wp_unslash( $_POST['electricity_night_tariff'] ?? '0' ) ) ) );
+                update_user_meta( $user_id, 'fbm_electricity_day_tariff', $day_tariff );
+                update_user_meta( $user_id, 'fbm_electricity_night_tariff', $night_tariff );
+                $tariff = $day_tariff;
+            }
             if ( ! empty( $account ) ) {
                 $wpdb->replace( $wpdb->prefix . 'fbm_accounts', array(
                     'user_id' => $user_id,
@@ -1064,8 +1071,15 @@ function fbm_frontend_settings() {
                             <?php endif; ?>
                             <input type="text" name="account_<?php echo $s; ?>" placeholder="Особовий рахунок"
                                 value="<?php echo isset( $saved_accounts[$s] ) ? esc_attr( $saved_accounts[$s]->personal_account ) : ( get_user_meta( $user_id, 'fbm_default_account_' . sanitize_key($s), true )['personal_account'] ?? '' ); ?>" style="margin:5px 0;width:100%;">
-                            <input type="text" step="0.01" name="tariff_<?php echo $s; ?>" placeholder="Тариф (за замовчуванням)"
-                                value="<?php echo isset( $saved_accounts[$s] ) && $saved_accounts[$s]->tariff ? esc_attr( $saved_accounts[$s]->tariff ) : ( get_user_meta( $user_id, 'fbm_default_account_' . sanitize_key($s), true )['tariff'] ?? '' ); ?>" style="margin:5px 0;width:100%;">
+                            <?php if ( $s === 'Електроенергія' ) : ?>
+                                <input type="number" min="0" step="0.0001" name="electricity_day_tariff" placeholder="Тариф день (грн/кВт·год)"
+                                    value="<?php echo esc_attr( get_user_meta( $user_id, 'fbm_electricity_day_tariff', true ) ?: ( isset( $saved_accounts[$s] ) ? $saved_accounts[$s]->tariff : '' ) ); ?>" style="margin:5px 0;width:100%;">
+                                <input type="number" min="0" step="0.0001" name="electricity_night_tariff" placeholder="Тариф ніч (грн/кВт·год)"
+                                    value="<?php echo esc_attr( get_user_meta( $user_id, 'fbm_electricity_night_tariff', true ) ); ?>" style="margin:5px 0;width:100%;">
+                            <?php else : ?>
+                                <input type="text" step="0.01" name="tariff_<?php echo $s; ?>" placeholder="Тариф (за замовчуванням)"
+                                    value="<?php echo isset( $saved_accounts[$s] ) && $saved_accounts[$s]->tariff ? esc_attr( $saved_accounts[$s]->tariff ) : ( get_user_meta( $user_id, 'fbm_default_account_' . sanitize_key($s), true )['tariff'] ?? '' ); ?>" style="margin:5px 0;width:100%;">
+                            <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
 
@@ -1154,7 +1168,6 @@ function fbm_frontend_settings() {
                 <div class="fbm-card">
                     <h3>📲 Встановити як додаток</h3>
                     <p style="font-size:13px;color:#666;">Додайте Family Budget на головний екран смартфона або робочий стіл компʼютера. Кабінет відкриватиметься як звичайний застосунок.</p>
-                    <?php echo do_shortcode( '[fbm_install_button]' ); ?>
                 </div>
 
                 <div class="fbm-card">
@@ -1595,6 +1608,10 @@ function fbm_frontend() {
         </div>
 
         <h2>👋 Привіт, <?php echo esc_html( $user->display_name ); ?> <small style="font-size:12px;color:#667085;font-weight:normal;">v<?php echo esc_html( FBM_VERSION ); ?></small></h2>
+        <div class="fbm-dashboard-top-actions" style="margin:12px 0 18px;">
+            <?php echo do_shortcode( '[fbm_install_button]' ); ?>
+            <?php echo do_shortcode( '[fbm_share]' ); ?>
+        </div>
 
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:15px;">
             <a href="?fbm_export_csv=1" class="btn btn-primary">⬇️ CSV</a>
