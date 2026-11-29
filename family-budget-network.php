@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Family Budget Network PRO
  * Description: Керування бюджетом, комунальними платежами, інтернетом та мобільним
- * Version: 4.3.3
+ * Version: 4.3.4
  * Author: UAServer
  * Author URI: https://uaserver.pp.ua
  * License: GPL v2 or later
  * Update URI: https://github.com/portallcomua/familybudget
  */
 
-define( 'FBM_VERSION', '4.3.3' );
+define( 'FBM_VERSION', '4.3.4' );
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -1164,11 +1164,6 @@ function fbm_frontend_settings() {
                     <small style="color:#666;">🔹 Системні категорії не редагуються. Власні категорії можна перейменувати, перенести між доходами/витратами або видалити.</small>
                 </div>
 
-
-                <div class="fbm-card">
-                    <h3>📲 Встановити як додаток</h3>
-                    <p style="font-size:13px;color:#666;">Додайте Family Budget на головний екран смартфона або робочий стіл компʼютера. Кабінет відкриватиметься як звичайний застосунок.</p>
-                </div>
 
                 <div class="fbm-card">
                     <h3>🤖 Telegram сповіщення</h3>
