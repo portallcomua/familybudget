@@ -121,6 +121,7 @@ add_shortcode('fbm_electricity_day_night', function () {
     $owner = fbm43_owner($real_user);
     $table = $wpdb->prefix . 'fbm_electricity_readings';
     $last = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE user_id=%d ORDER BY id DESC LIMIT 1", $owner));
+    $has_baseline = (bool) $last;
     $dp = $last ? (float)$last->day_current : 0;
     $np = $last ? (float)$last->night_current : 0;
     $day_tariff = (float)get_user_meta($real_user, 'fbm_electricity_day_tariff', true);
@@ -150,6 +151,7 @@ add_shortcode('fbm_electricity_day_night', function () {
             <a class="fbm43-settings-link" href="<?php echo esc_url(home_url('/my-settings/')); ?>">⚙️ Налаштування</a>
         </div>
         <p class="fbm43-muted">Особовий рахунок: <strong><?php echo esc_html($account ?: 'не вказано — заповніть у налаштуваннях'); ?></strong></p>
+        <?php if (!$has_baseline): ?><p class="fbm43-baseline-note">Перше внесення: зафіксуємо початкові показники день/ніч без нарахування витрат. Розрахунок почнеться з наступного внесення.</p><?php endif; ?>
         <div class="fbm43-meter-grid">
             <section class="fbm43-tariff fbm43-day">
                 <h4>☀️ День</h4>
@@ -167,6 +169,7 @@ add_shortcode('fbm_electricity_day_night', function () {
             </section>
         </div>
         <input type="hidden" id="fbm43-period" value="<?php echo esc_attr(current_time('Y-m')); ?>">
+        <input type="hidden" id="fbm43-has-baseline" value="<?php echo $has_baseline ? '1' : '0'; ?>">
         <input type="hidden" id="fbm43-dp" value="<?php echo esc_attr($dp); ?>">
         <input type="hidden" id="fbm43-np" value="<?php echo esc_attr($np); ?>">
         <input type="hidden" id="fbm43-dt" value="<?php echo esc_attr($day_tariff); ?>">
@@ -174,7 +177,7 @@ add_shortcode('fbm_electricity_day_night', function () {
         <div class="fbm43-total">Разом за електроенергію: <strong id="fbm43-total">0.00 грн</strong></div>
         <div class="fbm43-actions">
             <button type="button" class="btn btn-primary" id="fbm43-save-meter">💾 Зберегти показники</button>
-            <button type="button" class="btn btn-primary" id="fbm43-mark-paid" <?php echo ($last && empty($last->paid_transaction_id)) ? '' : 'hidden'; ?>>✅ Сплачено</button>
+            <button type="button" class="btn btn-primary" id="fbm43-mark-paid" <?php echo ($last && (float)$last->total > 0 && empty($last->paid_transaction_id)) ? '' : 'hidden'; ?>>✅ Сплачено</button>
             <span id="fbm43-meter-status" aria-live="polite"><?php echo ($last && !empty($last->paid_transaction_id)) ? 'Оплачено ' . esc_html($last->paid_at) : ''; ?></span>
         </div>
         <input type="hidden" name="pay_elec_meter" id="fbm43-payment-meter" value="">
@@ -190,7 +193,7 @@ add_shortcode('fbm_electricity_day_night', function () {
         <?php endif; ?>
     </div>
     <style>
-    .fbm43-electricity{border:1px solid #dce7f0}.fbm43-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.fbm43-head h3{margin:0 0 10px}.fbm43-settings-link{font-size:13px;text-decoration:none;background:#f1f5f9;padding:8px 12px;border-radius:8px}.fbm43-muted{font-size:13px;color:#667085}.fbm43-meter-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.fbm43-tariff{padding:14px;border-radius:10px;background:#f8fafc}.fbm43-tariff h4{margin:0 0 12px}.fbm43-tariff label,.fbm43-period{display:block;font-size:13px;margin:8px 0}.fbm43-tariff input,.fbm43-period input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:9px;border:1px solid #ccd5df;border-radius:6px}.fbm43-line{font-size:13px;margin-top:8px}.fbm43-total{margin:14px 0;padding:14px;background:#edf7ff;border-radius:8px;font-size:16px}.fbm43-total strong{font-size:22px}.fbm43-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.fbm43-share{margin-top:16px;padding-top:12px;border-top:1px solid #e5e7eb}.fbm43-share-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.fbm43-share-links a{display:inline-block;padding:8px 13px;border-radius:7px;background:#eef4f8;text-decoration:none;font-weight:600}.fbm43-history{margin-top:15px}.fbm43-table-wrap{overflow-x:auto}@media(max-width:640px){.fbm43-meter-grid{grid-template-columns:1fr}.fbm43-total strong{display:block}}
+    .fbm43-electricity{border:1px solid #dce7f0}.fbm43-baseline-note{padding:10px 12px;background:#fff8e5;border-radius:8px;font-size:13px}.fbm43-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.fbm43-head h3{margin:0 0 10px}.fbm43-settings-link{font-size:13px;text-decoration:none;background:#f1f5f9;padding:8px 12px;border-radius:8px}.fbm43-muted{font-size:13px;color:#667085}.fbm43-meter-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.fbm43-tariff{padding:14px;border-radius:10px;background:#f8fafc}.fbm43-tariff h4{margin:0 0 12px}.fbm43-tariff label,.fbm43-period{display:block;font-size:13px;margin:8px 0}.fbm43-tariff input,.fbm43-period input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:9px;border:1px solid #ccd5df;border-radius:6px}.fbm43-line{font-size:13px;margin-top:8px}.fbm43-total{margin:14px 0;padding:14px;background:#edf7ff;border-radius:8px;font-size:16px}.fbm43-total strong{font-size:22px}.fbm43-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.fbm43-share{margin-top:16px;padding-top:12px;border-top:1px solid #e5e7eb}.fbm43-share-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.fbm43-share-links a{display:inline-block;padding:8px 13px;border-radius:7px;background:#eef4f8;text-decoration:none;font-weight:600}.fbm43-history{margin-top:15px}.fbm43-table-wrap{overflow-x:auto}@media(max-width:640px){.fbm43-meter-grid{grid-template-columns:1fr}.fbm43-total strong{display:block}}
     </style>
     <script>
     (function(){
@@ -198,8 +201,9 @@ add_shortcode('fbm_electricity_day_night', function () {
         var $=function(id){return document.getElementById(id);};
         var number=function(id){var n=parseFloat($(id).value);return Number.isFinite(n)?n:0;};
         function calculate(){
-            var du=Math.max(0,number('fbm43-dc')-number('fbm43-dp'));
-            var nu=Math.max(0,number('fbm43-nc')-number('fbm43-np'));
+            var baseline=$('fbm43-has-baseline').value!=='1';
+            var du=baseline?0:Math.max(0,number('fbm43-dc')-number('fbm43-dp'));
+            var nu=baseline?0:Math.max(0,number('fbm43-nc')-number('fbm43-np'));
             var da=du*number('fbm43-dt'), na=nu*number('fbm43-nt'), total=da+na;
             $('fbm43-du').textContent=du.toFixed(3)+' кВт·год'; $('fbm43-nu').textContent=nu.toFixed(3)+' кВт·год';
             $('fbm43-da').textContent=da.toFixed(2)+' грн'; $('fbm43-na').textContent=na.toFixed(2)+' грн'; $('fbm43-total').textContent=total.toFixed(2)+' грн';
@@ -219,8 +223,13 @@ add_shortcode('fbm_electricity_day_night', function () {
             .then(function(r){return r.json();}).then(function(r){
                 if(r.success){
                     window.fbm43ReadingId=r.data.reading_id;
-                    $('fbm43-mark-paid').hidden=false;
-                    status.textContent=' Показники збережено. Тепер можна позначити оплату.';
+                    if(r.data.baseline){
+                        status.textContent=' Початкові показники збережено без нарахування. Тепер різниця рахуватиметься з наступного внесення.';
+                        window.location.reload();
+                    } else {
+                        $('fbm43-mark-paid').hidden=(Number(r.data.total)<=0);
+                        status.textContent=' Показники збережено. Тепер можна позначити оплату.';
+                    }
                 } else status.textContent=' '+(r.data||'Не вдалося зберегти.');
             }).catch(function(){status.textContent=' Помилка з’єднання.';});
         });
@@ -256,10 +265,19 @@ function fbm43_save_meter() {
     if (min($v) < 0 || $v['dc'] < $v['dp'] || $v['nc'] < $v['np'] || $v['dc'] <= 0 || $v['nc'] <= 0) {
         wp_send_json_error('Поточні показники мають бути не меншими за попередні та більшими за нуль.');
     }
-    $day = round(($v['dc'] - $v['dp']) * $v['dt'], 2);
-    $night = round(($v['nc'] - $v['np']) * $v['nt'], 2);
     $real_user = get_current_user_id();
-    $ok = $wpdb->insert($wpdb->prefix . 'fbm_electricity_readings', array(
+    $owner = fbm43_owner($real_user);
+    $table = $wpdb->prefix . 'fbm_electricity_readings';
+    $previous_reading = $wpdb->get_row($wpdb->prepare("SELECT id FROM {$table} WHERE user_id=%d ORDER BY id DESC LIMIT 1", $owner));
+    $is_baseline = !$previous_reading;
+    if ($is_baseline) {
+        // The first day/night reading is a starting point, never a charge from zero.
+        $v['dp'] = $v['dc'];
+        $v['np'] = $v['nc'];
+    }
+    $day = $is_baseline ? 0 : round(($v['dc'] - $v['dp']) * $v['dt'], 2);
+    $night = $is_baseline ? 0 : round(($v['nc'] - $v['np']) * $v['nt'], 2);
+    $ok = $wpdb->insert($table, array(
         'user_id' => fbm43_owner($real_user),
         'actor_user_id' => $real_user,
         'period_label' => sanitize_text_field(wp_unslash($_POST['period'] ?? '')),
@@ -269,7 +287,7 @@ function fbm43_save_meter() {
         'created_at' => current_time('mysql')
     ));
     if (!$ok) wp_send_json_error('Не вдалося записати показники в базу даних.');
-    wp_send_json_success(array('reading_id' => (int)$wpdb->insert_id, 'day' => $day, 'night' => $night, 'total' => $day + $night));
+    wp_send_json_success(array('reading_id' => (int)$wpdb->insert_id, 'day' => $day, 'night' => $night, 'total' => $day + $night, 'baseline' => $is_baseline));
 }
 add_action('wp_ajax_fbm43_save_meter', 'fbm43_save_meter');
 
