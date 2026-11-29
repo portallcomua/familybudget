@@ -155,6 +155,7 @@ add_shortcode('fbm_electricity_day_night', function () {
         <div class="fbm43-meter-grid">
             <section class="fbm43-tariff fbm43-day">
                 <h4>☀️ День</h4>
+                <div class="fbm43-line">Тариф: <strong><?php echo esc_html(number_format($day_tariff, 4, '.', '')); ?> грн/кВт·год</strong></div>
                 <div class="fbm43-line">Попередній показник: <strong><?php echo esc_html(number_format($dp, 3, '.', '')); ?></strong></div>
                 <label>Поточний показник<input type="number" min="<?php echo esc_attr($dp); ?>" step="0.001" id="fbm43-dc" placeholder="Введіть денний показник"></label>
                 <div class="fbm43-line">Спожито: <strong id="fbm43-du">0.000 кВт·год</strong></div>
@@ -162,6 +163,7 @@ add_shortcode('fbm_electricity_day_night', function () {
             </section>
             <section class="fbm43-tariff fbm43-night">
                 <h4>🌙 Ніч</h4>
+                <div class="fbm43-line">Тариф: <strong><?php echo esc_html(number_format($night_tariff, 4, '.', '')); ?> грн/кВт·год</strong></div>
                 <div class="fbm43-line">Попередній показник: <strong><?php echo esc_html(number_format($np, 3, '.', '')); ?></strong></div>
                 <label>Поточний показник<input type="number" min="<?php echo esc_attr($np); ?>" step="0.001" id="fbm43-nc" placeholder="Введіть нічний показник"></label>
                 <div class="fbm43-line">Спожито: <strong id="fbm43-nu">0.000 кВт·год</strong></div>
