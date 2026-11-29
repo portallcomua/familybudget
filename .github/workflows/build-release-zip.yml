@@ -51,6 +51,14 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+      - name: Read plugin version
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(sed -n 's/^ *Version: *//p' family-budget-network.php | head -n1)"
+          test -n "$VERSION"
+          grep -Fqx "define( 'FBM_VERSION', '$VERSION' );" family-budget-network.php
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Build and publish release when version is new
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,7 +79,17 @@ jobs:
           cd package
           zip -qr ../family-budget-network.zip family-budget-network
           cd ..
-          gh release create "$TAG" family-budget-network.zip --title "Family Budget Network PRO $TAG" --notes "Оновлення Family Budget Network PRO $VERSION."
+      - name: Publish GitHub Release and attach ZIP
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.value }}
+          target_commitish: ${{ github.sha }}
+          name: Family Budget Network PRO v${{ steps.version.outputs.value }}
+          body: Оновлення Family Budget Network PRO v${{ steps.version.outputs.value }}.
+          files: family-budget-network.zip
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
   package:
     name: Build installable release ZIP
     if: github.event_name == 'release'
