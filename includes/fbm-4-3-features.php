@@ -312,7 +312,7 @@ function fbm43_mark_electricity_paid() {
     if (!$ok) wp_send_json_error('Не вдалося додати витрату до бюджету.');
     $transaction_id = (int)$wpdb->insert_id;
     $updated = $wpdb->update($table, array('paid_transaction_id' => $transaction_id, 'paid_at' => $date), array('id' => $reading_id, 'user_id' => $owner, 'paid_transaction_id' => 0));
-    if (false === $updated) {
+    if (1 !== (int)$updated) {
         $wpdb->delete($wpdb->prefix . 'fbm_transactions', array('id' => $transaction_id));
         wp_send_json_error('Не вдалося зафіксувати статус оплати.');
     }
