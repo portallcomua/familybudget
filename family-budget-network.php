@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Family Budget Network PRO
  * Description: Керування бюджетом, комунальними платежами, інтернетом та мобільним
- * Version: 4.3.2
+ * Version: 4.3.3
  * Author: UAServer
  * Author URI: https://uaserver.pp.ua
  * License: GPL v2 or later
  * Update URI: https://github.com/portallcomua/familybudget
  */
 
-define( 'FBM_VERSION', '4.3.2' );
+define( 'FBM_VERSION', '4.3.3' );
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -1594,7 +1594,7 @@ function fbm_frontend() {
             <a href="<?php echo wp_logout_url( home_url() ); ?>">🚪 Вийти</a>
         </div>
 
-        <h2>👋 Привіт, <?php echo esc_html( $user->display_name ); ?></h2>
+        <h2>👋 Привіт, <?php echo esc_html( $user->display_name ); ?> <small style="font-size:12px;color:#667085;font-weight:normal;">v<?php echo esc_html( FBM_VERSION ); ?></small></h2>
 
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:15px;">
             <a href="?fbm_export_csv=1" class="btn btn-primary">⬇️ CSV</a>
@@ -3038,7 +3038,7 @@ IconIndex=0
         header( 'Content-Type: application/javascript; charset=utf-8' );
         header( 'Service-Worker-Allowed: /' );
         $start = esc_js( home_url( '/my-budget/' ) );
-        echo "const FBM_CACHE='fbm-v4-2-3';
+        echo "const FBM_CACHE='fbm-v4-3-3';
 ";
         echo "self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(FBM_CACHE).then(c=>c.addAll(['{$start}']).catch(()=>true)));});
 ";
@@ -3075,33 +3075,69 @@ add_shortcode( 'fbm_install_button', 'fbm_install_button_shortcode' );
 function fbm_install_button_shortcode() {
     ob_start();
     ?>
-    <div style="text-align:center;padding:20px;background:#f0f8ff;border-radius:10px;margin:20px 0;">
-        <p><strong>📱 Відкривайте кабінет як додаток</strong></p>
-        <button id="fbm_install_app" class="btn btn-primary" style="display:inline-block;font-size:16px;padding:12px 30px;background:#2271b1;color:#fff;border:none;border-radius:6px;cursor:pointer;">
-            📲 Додати на смартфон / робочий стіл
+    <div id="fbm-install-wrap" style="text-align:center;padding:20px;background:#f0f8ff;border-radius:10px;margin:20px 0;">
+        <p><strong>📱 Встановити Family Budget</strong></p>
+        <button type="button" id="fbm_install_app" class="btn btn-primary" style="font-size:16px;padding:12px 30px;background:#2271b1;color:#fff;border:none;border-radius:6px;cursor:pointer;">
+            📲 Створити іконку на екрані
         </button>
-        <p style="color:#666;font-size:13px;margin-bottom:8px;" id="fbm_install_hint">Натисніть кнопку. Якщо браузер готовий — відкриється вікно встановлення. Якщо ні — нижче зʼявиться інструкція саме для вашого пристрою. Для Android/ПК використовуйте Chrome або Edge, сайт має бути відкритий по HTTPS.</p>
-        <p style="margin:6px 0 0;"><a href="<?php echo esc_url( home_url( '/?fbm_desktop_shortcut=1' ) ); ?>" style="font-size:13px;">💻 Скачати ярлик для Windows</a></p>
+        <p id="fbm_install_hint" style="color:#666;font-size:13px;margin-bottom:8px;">Один раз додайте іконку на головний екран або робочий стіл.</p>
     </div>
     <script>
     (function(){
-        var btn=document.getElementById('fbm_install_app'), hint=document.getElementById('fbm_install_hint');
-        function showReady(){ if(hint && window.fbmDeferredPrompt){ hint.innerHTML='✅ Браузер готовий встановити додаток. Натисніть кнопку.'; } }
-        document.addEventListener('fbm-pwa-ready', showReady); showReady();
-        if(btn) btn.addEventListener('click', function(){
-            if(window.fbmDeferredPrompt){
-                var promptEvent = window.fbmDeferredPrompt;
-                promptEvent.prompt();
-                promptEvent.userChoice.finally(function(){ window.fbmDeferredPrompt=null; });
+        var wrap=document.getElementById('fbm-install-wrap');
+        var btn=document.getElementById('fbm_install_app');
+        var hint=document.getElementById('fbm_install_hint');
+        if(!wrap||!btn)return;
+        var key='fbm_pwa_installed_v1';
+        var standalone=function(){
+            return window.matchMedia('(display-mode: standalone)').matches ||
+                window.matchMedia('(display-mode: fullscreen)').matches ||
+                window.navigator.standalone===true;
+        };
+        function hideIfInstalled(){
+            if(standalone()||localStorage.getItem(key)==='1'){
+                wrap.style.display='none';
+                return true;
+            }
+            return false;
+        }
+        if(hideIfInstalled())return;
+        var deferred=window.fbmDeferredPrompt||null;
+        window.addEventListener('beforeinstallprompt',function(e){
+            e.preventDefault(); deferred=e; window.fbmDeferredPrompt=e;
+            if(hint)hint.textContent='Натисніть кнопку, щоб створити іконку.';
+        });
+        window.addEventListener('appinstalled',function(){
+            localStorage.setItem(key,'1');
+            wrap.style.display='none';
+            alert('Family Budget успішно додано на цей пристрій!');
+        });
+        btn.addEventListener('click',function(){
+            deferred=deferred||window.fbmDeferredPrompt||null;
+            if(deferred){
+                deferred.prompt();
+                deferred.userChoice.then(function(choice){
+                    if(choice&&choice.outcome==='accepted'){
+                        localStorage.setItem(key,'1');
+                        wrap.style.display='none';
+                        alert('Family Budget успішно додано на цей пристрій!');
+                    } else if(hint){
+                        hint.textContent='Встановлення скасовано. Можна спробувати ще раз.';
+                    }
+                    deferred=null;window.fbmDeferredPrompt=null;
+                }).catch(function(){if(hint)hint.textContent='Не вдалося відкрити вікно встановлення. Спробуйте меню браузера.';});
                 return;
             }
             var ua=navigator.userAgent.toLowerCase();
-            var isIOS=/iphone|ipad|ipod/.test(ua);
-            var isAndroid=/android/.test(ua);
-            if(hint) hint.innerHTML = isIOS
-                ? 'На iPhone/iPad: натисніть <strong>Поділитися</strong> → <strong>На екран «Додому»</strong>.'
-                : (isAndroid ? 'Android Chrome: меню <strong>⋮</strong> → <strong>Додати на головний екран</strong>. Якщо пункту немає — відкрийте сайт у Chrome та оновіть сторінку.' : 'ПК Chrome/Edge: у правому верхньому куті адресного рядка натисніть іконку встановлення або меню <strong>⋮</strong> → <strong>Встановити Family Budget</strong>.');
+            var ios=/iphone|ipad|ipod/.test(ua);
+            var android=/android/.test(ua);
+            if(hint)hint.innerHTML=ios
+                ? 'У Safari натисніть <strong>Поділитися</strong> → <strong>На екран «Додому»</strong>, потім відкрийте створену іконку.'
+                : (android ? 'У Chrome натисніть меню <strong>⋮</strong> → <strong>Встановити додаток</strong> або <strong>Додати на головний екран</strong>, потім відкрийте іконку.'
+                : 'У Chrome/Edge натисніть іконку встановлення біля адреси або меню <strong>⋮</strong> → <strong>Встановити Family Budget</strong>, потім відкрийте іконку.');
         });
+        document.addEventListener('visibilitychange',hideIfInstalled);
+        window.addEventListener('pageshow',hideIfInstalled);
     })();
     </script>
     <?php
