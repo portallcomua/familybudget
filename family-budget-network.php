@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Family Budget Network PRO
  * Description: Керування бюджетом, комунальними платежами, інтернетом та мобільним
- * Version: 4.3.5
+ * Version: 4.3.6
  * Author: UAServer
  * Author URI: https://uaserver.pp.ua
  * License: GPL v2 or later
  * Update URI: https://github.com/portallcomua/familybudget
  */
 
-define( 'FBM_VERSION', '4.3.5' );
+define( 'FBM_VERSION', '4.3.6' );
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -1072,10 +1072,19 @@ function fbm_frontend_settings() {
                             <input type="text" name="account_<?php echo $s; ?>" placeholder="Особовий рахунок"
                                 value="<?php echo isset( $saved_accounts[$s] ) ? esc_attr( $saved_accounts[$s]->personal_account ) : ( get_user_meta( $user_id, 'fbm_default_account_' . sanitize_key($s), true )['personal_account'] ?? '' ); ?>" style="margin:5px 0;width:100%;">
                             <?php if ( $s === 'Електроенергія' ) : ?>
-                                <input type="number" min="0" step="0.0001" name="electricity_day_tariff" placeholder="Тариф день (грн/кВт·год)"
-                                    value="<?php echo esc_attr( get_user_meta( $user_id, 'fbm_electricity_day_tariff', true ) ?: ( isset( $saved_accounts[$s] ) ? $saved_accounts[$s]->tariff : '' ) ); ?>" style="margin:5px 0;width:100%;">
-                                <input type="number" min="0" step="0.0001" name="electricity_night_tariff" placeholder="Тариф ніч (грн/кВт·год)"
-                                    value="<?php echo esc_attr( get_user_meta( $user_id, 'fbm_electricity_night_tariff', true ) ); ?>" style="margin:5px 0;width:100%;">
+                                <div class="fbm-electricity-tariff-settings" style="margin:8px 0;padding:10px;background:#f6f9fc;border-radius:8px;">
+                                    <strong style="display:block;margin-bottom:8px;">Два тарифи електроенергії</strong>
+                                    <label style="display:block;margin:6px 0;">☀️ Денний тариф (грн за 1 кВт·год)
+                                        <input type="number" min="0" step="0.0001" name="electricity_day_tariff"
+                                            value="<?php echo esc_attr( get_user_meta( $user_id, 'fbm_electricity_day_tariff', true ) !== '' ? get_user_meta( $user_id, 'fbm_electricity_day_tariff', true ) : ( isset( $saved_accounts[$s] ) ? $saved_accounts[$s]->tariff : '' ) ); ?>"
+                                            placeholder="Наприклад, 4.50" style="display:block;margin-top:4px;width:100%;">
+                                    </label>
+                                    <label style="display:block;margin:6px 0;">🌙 Нічний тариф (грн за 1 кВт·год)
+                                        <input type="number" min="0" step="0.0001" name="electricity_night_tariff"
+                                            value="<?php echo esc_attr( get_user_meta( $user_id, 'fbm_electricity_night_tariff', true ) ); ?>"
+                                            placeholder="Наприклад, 2.35" style="display:block;margin-top:4px;width:100%;">
+                                    </label>
+                                </div>
                             <?php else : ?>
                                 <input type="text" step="0.01" name="tariff_<?php echo $s; ?>" placeholder="Тариф (за замовчуванням)"
                                     value="<?php echo isset( $saved_accounts[$s] ) && $saved_accounts[$s]->tariff ? esc_attr( $saved_accounts[$s]->tariff ) : ( get_user_meta( $user_id, 'fbm_default_account_' . sanitize_key($s), true )['tariff'] ?? '' ); ?>" style="margin:5px 0;width:100%;">
