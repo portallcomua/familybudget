@@ -131,6 +131,12 @@ add_shortcode('fbm_electricity_day_night', function () {
         "SELECT personal_account FROM {$wpdb->prefix}fbm_accounts WHERE user_id=%d AND service_name=%s LIMIT 1",
         $owner, 'Електроенергія'
     ));
+    if (!$account && $real_user !== $owner) {
+        $account = $wpdb->get_var($wpdb->prepare(
+            "SELECT personal_account FROM {$wpdb->prefix}fbm_accounts WHERE user_id=%d AND service_name=%s LIMIT 1",
+            $real_user, 'Електроенергія'
+        ));
+    }
     if (!$account) {
         $account_meta = get_user_meta($real_user, 'fbm_default_account_' . sanitize_key('Електроенергія'), true);
         $account = is_array($account_meta) ? ($account_meta['personal_account'] ?? '') : '';
