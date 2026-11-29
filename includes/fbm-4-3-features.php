@@ -62,8 +62,6 @@ function fbm43_admin_page() {
     if (isset($_POST['fbm43_save_settings']) && check_admin_referer('fbm43_admin_settings')) {
         update_option('fbm43_show_electricity', isset($_POST['show_electricity']) ? 1 : 0);
         update_option('fbm43_show_share', isset($_POST['show_share']) ? 1 : 0);
-        update_option('fbm43_default_day_tariff', max(0, (float) str_replace(',', '.', sanitize_text_field(wp_unslash($_POST['day_tariff'] ?? '')))));
-        update_option('fbm43_default_night_tariff', max(0, (float) str_replace(',', '.', sanitize_text_field(wp_unslash($_POST['night_tariff'] ?? '')))));
         update_option('fbm43_share_title', sanitize_text_field(wp_unslash($_POST['share_title'] ?? '')));
         update_option('fbm43_share_text', sanitize_textarea_field(wp_unslash($_POST['share_text'] ?? '')));
         update_option('fbm43_share_url', esc_url_raw(wp_unslash($_POST['share_url'] ?? '')));
@@ -79,8 +77,6 @@ function fbm43_admin_page() {
             <table class="form-table">
                 <tr><th>Електроенергія</th><td><label><input type="checkbox" name="show_electricity" value="1" <?php checked((int)get_option('fbm43_show_electricity', 1), 1); ?>> Показувати блок із двома тарифами (день / ніч)</label></td></tr>
                 <tr><th>Поділитися</th><td><label><input type="checkbox" name="show_share" value="1" <?php checked((int)get_option('fbm43_show_share', 1), 1); ?>> Показувати Facebook, Viber і Telegram</label></td></tr>
-                <tr><th>Стандартний тариф день</th><td><input type="number" min="0" step="0.0001" name="day_tariff" value="<?php echo esc_attr(get_option('fbm43_default_day_tariff', '')); ?>"></td></tr>
-                <tr><th>Стандартний тариф ніч</th><td><input type="number" min="0" step="0.0001" name="night_tariff" value="<?php echo esc_attr(get_option('fbm43_default_night_tariff', '')); ?>"></td></tr>
             </table>
             <h2>Сторінка «Поділитися»</h2>
             <table class="form-table">
@@ -127,10 +123,18 @@ add_shortcode('fbm_electricity_day_night', function () {
     $last = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE user_id=%d ORDER BY id DESC LIMIT 1", $owner));
     $dp = $last ? (float)$last->day_current : 0;
     $np = $last ? (float)$last->night_current : 0;
-    $day_tariff = (float)get_user_meta($real_user, 'fbm43_day_tariff', true);
-    $night_tariff = (float)get_user_meta($real_user, 'fbm43_night_tariff', true);
-    if ($day_tariff <= 0) $day_tariff = (float)get_option('fbm43_default_day_tariff', 0);
-    if ($night_tariff <= 0) $night_tariff = (float)get_option('fbm43_default_night_tariff', 0);
+    $day_tariff = (float)get_user_meta($real_user, 'fbm_electricity_day_tariff', true);
+    if ($day_tariff <= 0) $day_tariff = (float)get_user_meta($owner, 'fbm_electricity_day_tariff', true);
+    $night_tariff = (float)get_user_meta($real_user, 'fbm_electricity_night_tariff', true);
+    if ($night_tariff <= 0) $night_tariff = (float)get_user_meta($owner, 'fbm_electricity_night_tariff', true);
+    $account = $wpdb->get_var($wpdb->prepare(
+        "SELECT personal_account FROM {$wpdb->prefix}fbm_accounts WHERE user_id=%d AND service_name=%s LIMIT 1",
+        $owner, 'Електроенергія'
+    ));
+    if (!$account) {
+        $account_meta = get_user_meta($real_user, 'fbm_default_account_' . sanitize_key('Електроенергія'), true);
+        $account = is_array($account_meta) ? ($account_meta['personal_account'] ?? '') : '';
+    }
     $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$table} WHERE user_id=%d ORDER BY id DESC LIMIT 6", $owner));
     ob_start();
     ?>
@@ -139,26 +143,28 @@ add_shortcode('fbm_electricity_day_night', function () {
             <h3>⚡ Електроенергія — два тарифи</h3>
             <a class="fbm43-settings-link" href="<?php echo esc_url(home_url('/my-settings/')); ?>">⚙️ Налаштування</a>
         </div>
-        <p class="fbm43-muted">Внесіть окремі показники лічильника для денного та нічного тарифів. Сума розраховується автоматично.</p>
+        <p class="fbm43-muted">Особовий рахунок: <strong><?php echo esc_html($account ?: 'не вказано — заповніть у налаштуваннях'); ?></strong></p>
         <div class="fbm43-meter-grid">
             <section class="fbm43-tariff fbm43-day">
                 <h4>☀️ День</h4>
-                <label>Попередній показник<input type="number" step="0.001" id="fbm43-dp" value="<?php echo esc_attr($dp); ?>" readonly></label>
-                <label>Поточний показник<input type="number" min="<?php echo esc_attr($dp); ?>" step="0.001" id="fbm43-dc" placeholder="0.000"></label>
-                <label>Тариф, грн / кВт·год<input type="number" min="0" step="0.0001" id="fbm43-dt" value="<?php echo esc_attr($day_tariff); ?>"></label>
+                <div class="fbm43-line">Попередній показник: <strong><?php echo esc_html(number_format($dp, 3, '.', '')); ?></strong></div>
+                <label>Поточний показник<input type="number" min="<?php echo esc_attr($dp); ?>" step="0.001" id="fbm43-dc" placeholder="Введіть денний показник"></label>
                 <div class="fbm43-line">Спожито: <strong id="fbm43-du">0.000 кВт·год</strong></div>
                 <div class="fbm43-line">До сплати: <strong id="fbm43-da">0.00 грн</strong></div>
             </section>
             <section class="fbm43-tariff fbm43-night">
                 <h4>🌙 Ніч</h4>
-                <label>Попередній показник<input type="number" step="0.001" id="fbm43-np" value="<?php echo esc_attr($np); ?>" readonly></label>
-                <label>Поточний показник<input type="number" min="<?php echo esc_attr($np); ?>" step="0.001" id="fbm43-nc" placeholder="0.000"></label>
-                <label>Тариф, грн / кВт·год<input type="number" min="0" step="0.0001" id="fbm43-nt" value="<?php echo esc_attr($night_tariff); ?>"></label>
+                <div class="fbm43-line">Попередній показник: <strong><?php echo esc_html(number_format($np, 3, '.', '')); ?></strong></div>
+                <label>Поточний показник<input type="number" min="<?php echo esc_attr($np); ?>" step="0.001" id="fbm43-nc" placeholder="Введіть нічний показник"></label>
                 <div class="fbm43-line">Спожито: <strong id="fbm43-nu">0.000 кВт·год</strong></div>
                 <div class="fbm43-line">До сплати: <strong id="fbm43-na">0.00 грн</strong></div>
             </section>
         </div>
-        <label class="fbm43-period">Розрахунковий період<input type="month" id="fbm43-period" value="<?php echo esc_attr(current_time('Y-m')); ?>"></label>
+        <input type="hidden" id="fbm43-period" value="<?php echo esc_attr(current_time('Y-m')); ?>">
+        <input type="hidden" id="fbm43-dp" value="<?php echo esc_attr($dp); ?>">
+        <input type="hidden" id="fbm43-np" value="<?php echo esc_attr($np); ?>">
+        <input type="hidden" id="fbm43-dt" value="<?php echo esc_attr($day_tariff); ?>">
+        <input type="hidden" id="fbm43-nt" value="<?php echo esc_attr($night_tariff); ?>">
         <div class="fbm43-total">Разом за електроенергію: <strong id="fbm43-total">0.00 грн</strong></div>
         <div class="fbm43-actions">
             <button type="button" class="btn btn-primary" id="fbm43-save-meter">💾 Зберегти показники</button>
@@ -248,8 +254,6 @@ function fbm43_save_meter() {
     $day = round(($v['dc'] - $v['dp']) * $v['dt'], 2);
     $night = round(($v['nc'] - $v['np']) * $v['nt'], 2);
     $real_user = get_current_user_id();
-    update_user_meta($real_user, 'fbm43_day_tariff', $v['dt']);
-    update_user_meta($real_user, 'fbm43_night_tariff', $v['nt']);
     $ok = $wpdb->insert($wpdb->prefix . 'fbm_electricity_readings', array(
         'user_id' => fbm43_owner($real_user),
         'actor_user_id' => $real_user,
