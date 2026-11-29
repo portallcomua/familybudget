@@ -2,7 +2,7 @@
 if (!defined('ABSPATH')) exit;
 
 /**
- * Family Budget 4.3.3 – day/night electricity and sharing.
+ * Family Budget 4.3.4 – electricity tariffs in user settings.
  * Electricity and sharing are integrated into the existing dashboard.
  */
 
@@ -75,7 +75,7 @@ function fbm43_admin_page() {
             <?php wp_nonce_field('fbm43_admin_settings'); ?>
             <h2>Відображення в кабінеті</h2>
             <table class="form-table">
-                <tr><th>Електроенергія</th><td><label><input type="checkbox" name="show_electricity" value="1" <?php checked((int)get_option('fbm43_show_electricity', 1), 1); ?>> Показувати блок із двома тарифами (день / ніч)</label></td></tr>
+                <tr><th>Електроенергія</th><td><label><input type="checkbox" name="show_electricity" value="1" <?php checked((int)get_option('fbm43_show_electricity', 1), 1); ?>> Показувати блок електроенергії</label></td></tr>
                 <tr><th>Поділитися</th><td><label><input type="checkbox" name="show_share" value="1" <?php checked((int)get_option('fbm43_show_share', 1), 1); ?>> Показувати Facebook, Viber і Telegram</label></td></tr>
             </table>
             <h2>Сторінка «Поділитися»</h2>
@@ -173,7 +173,6 @@ add_shortcode('fbm_electricity_day_night', function () {
         </div>
         <input type="hidden" name="pay_elec_meter" id="fbm43-payment-meter" value="">
         <input type="hidden" name="pay_elec_amount" id="fbm43-payment-amount" value="">
-        <?php echo fbm43_share_markup(); ?>
         <?php if ($rows): ?>
             <details class="fbm43-history"><summary>Історія показників</summary>
                 <div class="fbm43-table-wrap"><table class="fbm-table"><thead><tr><th>Період</th><th>День, грн</th><th>Ніч, грн</th><th>Разом</th><th>Хто вніс</th></tr></thead><tbody>
